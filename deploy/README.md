@@ -77,6 +77,10 @@ Po dokončení instalace jsou služby dostupné následovně:
 | **Dockge (Správce stacků)** | 5001 | Pouze Tailscale & Localhost | `http://<tailscale-ip>:5001` (nebo `localhost:5001` přes SSH tunel) |
 | **JDownloader 2** | 5800 (HTTPS) | Pouze Tailscale & Localhost | `https://<tailscale-ip>:5800` (self-signed certifikát; nebo přes SSH tunel) |
 | **Firefox Web-Client** | 3000 | Pouze Tailscale & Localhost | `http://<tailscale-ip>:3000` (nebo `localhost:3000` přes SSH tunel) |
+| **Forgejo (Git + Actions)** | 3030 (HTTP), 2222 (SSH) | Pouze Tailscale & Localhost | `http://<tailscale-ip>:3030` (nebo `localhost:3030` přes SSH tunel) |
 | **Minecraft Server** | 25565 | Všechna rozhraní | `testudines:25565` |
 | **OpenTTD Server** | 3979 | Všechna rozhraní (TCP/UDP) | `testudines:3979` |
+
+> [!NOTE]
+> Po prvním nasazení Forgejo je nutné jednorázově založit administrátorský účet a zaregistrovat Actions runner podle pokynů v `testudines-stacks/stacks/forgejo/README.md`.
 

@@ -56,6 +56,10 @@ minecraft_memory: "10240M"
 # OpenTTD Server
 openttd_server_name: "Testudines OpenTTD Server"
 
+# Forgejo + Agent Runner (forgejo)
+forgejo_domain: ""
+forgejo_root_url: ""
+
 # Storage Mount Paths (Mapped outside Git repositories)
 nextcloud_data_dir: "/mnt/data-sync/nextcloud"
 nextcloud_db_dir: "/mnt/data-sync/nextcloud-db"
@@ -65,3 +69,5 @@ jdownloader_output_dir: "/mnt/data-nosync/avdb"
 minecraft_data_dir: "/mnt/data-sync/minecraft"
 openttd_data_dir: "/mnt/data-sync/openttd-server"
 webclient_config_dir: "/mnt/data-sync/web-client"
+forgejo_data_dir: "/mnt/data-sync/forgejo"
+forgejo_runner_data_dir: "/mnt/data-sync/forgejo-runner"

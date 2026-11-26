@@ -135,7 +135,7 @@ def main():
 
         jinja_vars = set(re.findall(r"\{\{\s*([a-zA-Z0-9_]+)", site_content))
         # Vyloučení vestavěných / smyčkových / dynamických proměnných
-        jinja_vars -= {"item", "qm_status", "compose_dirs", "compose_output", "apt_install_result", "tailscale_status", "tailscale_ip", "tailscale_ip_cmd"}
+        jinja_vars -= {"item", "qm_status", "compose_dirs", "compose_output", "apt_install_result", "tailscale_status", "tailscale_ip", "tailscale_ip_cmd", "docker_gid_cmd", "docker_gid"}
 
         undefined_vars = jinja_vars - set(ansible_vars.keys())
         if undefined_vars:
