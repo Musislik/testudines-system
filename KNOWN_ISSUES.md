@@ -96,3 +96,7 @@ mkswap /swapfile
 swapon /swapfile
 echo "/swapfile none swap sw 0 0" >> /etc/fstab
 ```
+
+## 4. warning na pve
+WARNING: You have not turned on protection against thin pools running out of space.
+WARNING: Set activation/thin_pool_autoextend_threshold below 100 to trigger automatic extension of thin pools before they get full.
