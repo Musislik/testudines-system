@@ -59,6 +59,12 @@ openttd_server_name: "Testudines OpenTTD Server"
 # Forgejo + Agent Runner (forgejo)
 forgejo_domain: ""
 forgejo_root_url: ""
+github_mirror_owner: ""
+github_mirror_token: ""
+forgejo_sync_token: ""
+forgejo_sync_owner: ""
+github_sync_push_branches: "main,master,releases"
+github_sync_interval: "900"
 
 # Storage Mount Paths (Mapped outside Git repositories)
 nextcloud_data_dir: "/mnt/data-sync/nextcloud"

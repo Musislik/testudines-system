@@ -8,6 +8,8 @@ deploy/vars.yaml
 *.bak
 *.backup
 *.tmp
+__pycache__/
+*.py[cod]
 
 # IDE & OS files
 .DS_Store

@@ -337,6 +337,20 @@
           {% if forgejo_root_url | default('') | length > 0 -%}
           FORGEJO_ROOT_URL={{ forgejo_root_url }}
           {% endif -%}
+          {% if github_mirror_owner | default('') | length > 0 -%}
+          GITHUB_MIRROR_OWNER={{ github_mirror_owner }}
+          {% endif -%}
+          {% if github_mirror_token | default('') | length > 0 -%}
+          GITHUB_MIRROR_TOKEN={{ github_mirror_token }}
+          {% endif -%}
+          {% if forgejo_sync_token | default('') | length > 0 -%}
+          FORGEJO_SYNC_TOKEN={{ forgejo_sync_token }}
+          {% endif -%}
+          {% if forgejo_sync_owner | default('') | length > 0 -%}
+          FORGEJO_SYNC_OWNER={{ forgejo_sync_owner }}
+          {% endif -%}
+          GITHUB_SYNC_PUSH_BRANCHES={{ github_sync_push_branches }}
+          GITHUB_SYNC_INTERVAL={{ github_sync_interval }}
         mode: '0600'
 
     - name: Build Forgejo agent-worker Docker image
