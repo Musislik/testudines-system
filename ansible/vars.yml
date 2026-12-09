@@ -10,14 +10,14 @@ debian_cloud_image_path: "/var/lib/vz/template/iso/debian-12-genericcloud-amd64.
 vm_vmid: 200
 vm_name: "testudines-vm"
 vm_cores: 4
-vm_memory: 16384
+vm_memory: 81920
 vm_ip: "10.0.1.226"
 vm_gw: "10.0.1.138"
 vm_dns: "10.0.1.138"
 vm_user: "debian"
 vm_password: "YOUR-VM-PASSWORD"
-vm_root_disk_size: "40G"
-vm_sync_disk_size: "100G"
+vm_root_disk_size: "64G"
+vm_sync_disk_size: "250G"
 vm_nosync_disk_size: "250G"
 
 # Tailscale settings (Installed natively in VM OS)
@@ -66,6 +66,12 @@ forgejo_sync_owner: ""
 github_sync_push_branches: "main,master,releases"
 github_sync_interval: "900"
 
+# Study Hub + Syncthing (study-hub)
+study_hub_default_provider: "agy"
+study_hub_drain_window: "22:00-07:00"
+study_hub_gemini_api_key: ""
+study_hub_anthropic_api_key: ""
+
 # Storage Mount Paths (Mapped outside Git repositories)
 nextcloud_data_dir: "/mnt/data-sync/nextcloud"
 nextcloud_db_dir: "/mnt/data-sync/nextcloud-db"
@@ -77,3 +83,7 @@ openttd_data_dir: "/mnt/data-sync/openttd-server"
 webclient_config_dir: "/mnt/data-sync/web-client"
 forgejo_data_dir: "/mnt/data-sync/forgejo"
 forgejo_runner_data_dir: "/mnt/data-sync/forgejo-runner"
+study_vault_dir: "/mnt/data-sync/study-vault"
+study_hub_data_dir: "/mnt/data-sync/study-hub"
+study_syncthing_config_dir: "/mnt/data-sync/study-syncthing"
+study_hub_work_dir: "/mnt/data-nosync/study-hub-work"

@@ -170,6 +170,19 @@
         opts: defaults,discard
         state: mounted
 
+    - name: Ensure 8 GB swapfile exists and is active
+      shell: |
+        if [ ! -f /swapfile ]; then
+          fallocate -l 8G /swapfile
+          chmod 600 /swapfile
+          mkswap /swapfile
+        fi
+        swapon -s | grep -q '/swapfile' || swapon /swapfile
+        grep -q '^/swapfile ' /etc/fstab || echo '/swapfile none swap sw 0 0' >> /etc/fstab
+      args:
+        executable: /bin/bash
+        creates: /swapfile
+
     - name: Ensure data subdirectories exist with proper permissions
       file:
         path: "{{ item.path }}"
@@ -187,6 +200,24 @@
         - { path: "{{ webclient_config_dir }}", owner: '1000', group: '1000', mode: '0755' }
         - { path: "{{ forgejo_data_dir }}", owner: '1000', group: '1000', mode: '0755' }
         - { path: "{{ forgejo_runner_data_dir }}", owner: '1000', group: '1000', mode: '0755' }
+        - { path: "{{ study_vault_dir }}", owner: '1000', group: '1000', mode: '0755' }
+        - { path: "{{ study_hub_data_dir }}", owner: '1000', group: '1000', mode: '0755' }
+        - { path: "{{ study_syncthing_config_dir }}", owner: '1000', group: '1000', mode: '0755' }
+        - { path: "{{ study_hub_work_dir }}", owner: '1000', group: '1000', mode: '0755' }
+
+    - name: One-time non-destructive seed of study-vault from Nextcloud if empty
+      shell: |
+        if [ ! -d "{{ study_vault_dir }}/.git" ]; then
+          SRC=$(find "{{ nextcloud_data_dir }}/data" -maxdepth 4 -type d -path '*/files/Poznámky/Škola' 2>/dev/null | head -n 1 || true)
+          if [ -n "$SRC" ] && [ -d "$SRC" ]; then
+            cp -a "$SRC"/. "{{ study_vault_dir }}/"
+          fi
+          git -C "{{ study_vault_dir }}" init -b main || true
+          chown -R 1000:1000 "{{ study_vault_dir }}"
+        fi
+      args:
+        executable: /bin/bash
+        creates: "{{ study_vault_dir }}/.git"
 
     - name: Install Docker CE via official script
       shell: curl -fsSL https://get.docker.com -o /tmp/get-docker.sh && sh /tmp/get-docker.sh
@@ -357,6 +388,26 @@
       command: docker build -t agent-worker:latest -f /opt/stacks/forgejo/Dockerfile.agent /opt/stacks/forgejo
       register: agent_worker_build
       changed_when: "'writing image' in agent_worker_build.stderr or 'Successfully built' in agent_worker_build.stdout"
+
+    - name: Inject Study Hub .env configuration
+      copy:
+        dest: /opt/stacks/study-hub/.env
+        content: |
+          TAILSCALE_IP={{ tailscale_ip }}
+          STUDY_VAULT_DIR={{ study_vault_dir }}
+          STUDY_HUB_DATA_DIR={{ study_hub_data_dir }}
+          STUDY_SYNCTHING_CONFIG_DIR={{ study_syncthing_config_dir }}
+          STUDY_HUB_WORK_DIR={{ study_hub_work_dir }}
+          STUDY_HUB_DEFAULT_PROVIDER={{ study_hub_default_provider }}
+          STUDY_HUB_DRAIN_WINDOW={{ study_hub_drain_window }}
+          STUDY_HUB_GEMINI_API_KEY={{ study_hub_gemini_api_key }}
+          STUDY_HUB_ANTHROPIC_API_KEY={{ study_hub_anthropic_api_key }}
+        mode: '0600'
+
+    - name: Build Study Hub Docker image
+      command: docker build -t study-hub:latest /opt/stacks/study-hub
+      register: study_hub_build
+      changed_when: "'writing image' in study_hub_build.stderr or 'Successfully built' in study_hub_build.stdout"
 
     - name: Deploy Dockge compose file
       copy:
