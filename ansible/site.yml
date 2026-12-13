@@ -170,19 +170,6 @@
         opts: defaults,discard
         state: mounted
 
-    - name: Ensure 8 GB swapfile exists and is active
-      shell: |
-        if [ ! -f /swapfile ]; then
-          fallocate -l 8G /swapfile
-          chmod 600 /swapfile
-          mkswap /swapfile
-        fi
-        swapon -s | grep -q '/swapfile' || swapon /swapfile
-        grep -q '^/swapfile ' /etc/fstab || echo '/swapfile none swap sw 0 0' >> /etc/fstab
-      args:
-        executable: /bin/bash
-        creates: /swapfile
-
     - name: Ensure data subdirectories exist with proper permissions
       file:
         path: "{{ item.path }}"
@@ -202,22 +189,44 @@
         - { path: "{{ forgejo_runner_data_dir }}", owner: '1000', group: '1000', mode: '0755' }
         - { path: "{{ study_vault_dir }}", owner: '1000', group: '1000', mode: '0755' }
         - { path: "{{ study_hub_data_dir }}", owner: '1000', group: '1000', mode: '0755' }
+        - { path: "{{ study_hub_data_dir }}/home", owner: '1000', group: '1000', mode: '0755' }
         - { path: "{{ study_syncthing_config_dir }}", owner: '1000', group: '1000', mode: '0755' }
         - { path: "{{ study_hub_work_dir }}", owner: '1000', group: '1000', mode: '0755' }
+        - { path: "{{ study_hub_work_dir }}/worktrees", owner: '1000', group: '1000', mode: '0755' }
+        - { path: "{{ study_hub_work_dir }}/uploads", owner: '1000', group: '1000', mode: '0755' }
+        - { path: "{{ study_hub_work_dir }}/tmp", owner: '1000', group: '1000', mode: '0755' }
+        - { path: "{{ study_hub_work_dir }}/exports", owner: '1000', group: '1000', mode: '0755' }
+        - { path: "{{ study_hub_work_dir }}/agy-runtime", owner: '1000', group: '1000', mode: '0755' }
 
-    - name: One-time non-destructive seed of study-vault from Nextcloud if empty
+    - name: Symlink agy runtime directories to data-nosync
       shell: |
-        if [ ! -d "{{ study_vault_dir }}/.git" ]; then
-          SRC=$(find "{{ nextcloud_data_dir }}/data" -maxdepth 4 -type d -path '*/files/Poznámky/Škola' 2>/dev/null | head -n 1 || true)
-          if [ -n "$SRC" ] && [ -d "$SRC" ]; then
-            cp -a "$SRC"/. "{{ study_vault_dir }}/"
+        CLI_DIR="{{ study_hub_data_dir }}/home/.gemini/antigravity-cli"
+        RUNTIME_DIR="{{ study_hub_work_dir }}/agy-runtime"
+        install -d -m 0755 -o 1000 -g 1000 "{{ study_hub_data_dir }}/home/.gemini" "$CLI_DIR" "$RUNTIME_DIR"
+        for sub in brain cache conversations crashes log; do
+          DST_HOST="$RUNTIME_DIR/$sub"
+          DST_CONTAINER="/work/agy-runtime/$sub"
+          SRC="$CLI_DIR/$sub"
+          install -d -m 0755 -o 1000 -g 1000 "$DST_HOST"
+          if [ -L "$SRC" ]; then
+            CURRENT=$(readlink "$SRC" || true)
+            if [ "$CURRENT" != "$DST_CONTAINER" ]; then
+              rm -f "$SRC"
+              ln -s "$DST_CONTAINER" "$SRC"
+            fi
+          elif [ -d "$SRC" ]; then
+            cp -an "$SRC"/. "$DST_HOST/" 2>/dev/null || true
+            rm -rf "$SRC"
+            ln -s "$DST_CONTAINER" "$SRC"
+          else
+            rm -f "$SRC"
+            ln -s "$DST_CONTAINER" "$SRC"
           fi
-          git -C "{{ study_vault_dir }}" init -b main || true
-          chown -R 1000:1000 "{{ study_vault_dir }}"
-        fi
+          chown -h 1000:1000 "$SRC"
+        done
       args:
         executable: /bin/bash
-        creates: "{{ study_vault_dir }}/.git"
+      changed_when: false
 
     - name: Install Docker CE via official script
       shell: curl -fsSL https://get.docker.com -o /tmp/get-docker.sh && sh /tmp/get-docker.sh
@@ -408,6 +417,32 @@
       command: docker build -t study-hub:latest /opt/stacks/study-hub
       register: study_hub_build
       changed_when: "'writing image' in study_hub_build.stderr or 'Successfully built' in study_hub_build.stdout"
+
+    - name: One-time non-destructive seed of study-vault from Forgejo sync cache or Nextcloud
+      shell: |
+        if [ ! -d "{{ study_vault_dir }}/.git" ]; then
+          if docker ps -a --format '{{"{{"}}.Names{{"}}"}}' | grep -qx 'forgejo-nextcloud-notes-sync'; then
+            docker cp forgejo-nextcloud-notes-sync:/cache/repo/. "{{ study_vault_dir }}/" || true
+          fi
+          SRC=$(find "{{ nextcloud_data_dir }}/data" -maxdepth 4 -type d -path '*/files/Poznámky/Škola' 2>/dev/null | head -n 1 || true)
+          if [ -n "$SRC" ] && [ -d "$SRC" ]; then
+            rsync -a --ignore-existing "$SRC"/ "{{ study_vault_dir }}/"
+          fi
+          if [ -d "{{ study_vault_dir }}/POVa" ] && [ -d "{{ study_vault_dir }}/99_Prilohy/POVa_PDFs" ]; then
+            rm -rf "{{ study_vault_dir }}/POVa"
+          fi
+          git -C "{{ study_vault_dir }}" init -b main || true
+          chown -R 1000:1000 "{{ study_vault_dir }}"
+        fi
+      args:
+        executable: /bin/bash
+        creates: "{{ study_vault_dir }}/.git"
+
+    - name: Remove retired forgejo-nextcloud-notes-sync container if present
+      shell: docker rm -f forgejo-nextcloud-notes-sync >/dev/null 2>&1 || true
+      args:
+        executable: /bin/bash
+      changed_when: false
 
     - name: Deploy Dockge compose file
       copy:
