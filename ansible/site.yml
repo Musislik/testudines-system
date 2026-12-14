@@ -190,6 +190,8 @@
         - { path: "{{ study_vault_dir }}", owner: '1000', group: '1000', mode: '0755' }
         - { path: "{{ study_hub_data_dir }}", owner: '1000', group: '1000', mode: '0755' }
         - { path: "{{ study_hub_data_dir }}/home", owner: '1000', group: '1000', mode: '0755' }
+        - { path: "{{ study_hub_data_dir }}/ssh", owner: '1000', group: '1000', mode: '0700' }
+        - { path: "{{ study_hub_data_dir }}/repos", owner: '1000', group: '1000', mode: '0755' }
         - { path: "{{ study_syncthing_config_dir }}", owner: '1000', group: '1000', mode: '0755' }
         - { path: "{{ study_hub_work_dir }}", owner: '1000', group: '1000', mode: '0755' }
         - { path: "{{ study_hub_work_dir }}/worktrees", owner: '1000', group: '1000', mode: '0755' }
@@ -273,6 +275,9 @@
 
     - name: Ensure shared proxy-tier Docker network exists
       shell: docker network inspect proxy-tier >/dev/null 2>&1 || docker network create proxy-tier
+
+    - name: Ensure shared forgejo-net Docker network exists
+      shell: docker network inspect forgejo-net >/dev/null 2>&1 || docker network create forgejo-net
 
     - name: Ensure /opt/stacks and /opt/dockge directories exist
       file:
