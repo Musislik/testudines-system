@@ -241,17 +241,11 @@
         for sub in brain cache conversations crashes log; do
           DST_CONTAINER="/work/agy-runtime/$sub"
           SRC="$CLI_DIR/$sub"
-          if [ -L "$SRC" ]; then
-            CURRENT=$(readlink "$SRC" || true)
-            if [ "$CURRENT" != "$DST_CONTAINER" ]; then
-              rm -f "$SRC"
-              ln -s "$DST_CONTAINER" "$SRC"
-            fi
-          elif [ -d "$SRC" ]; then
+          if [ -d "$SRC" ] && [ ! -L "$SRC" ]; then
             cp -an "$SRC"/. "{{ study_hub_work_dir }}/agy-runtime/$sub/" 2>/dev/null || true
             rm -rf "$SRC"
-            ln -s "$DST_CONTAINER" "$SRC"
-          else
+          fi
+          if [ "$(readlink "$SRC" 2>/dev/null || true)" != "$DST_CONTAINER" ]; then
             rm -f "$SRC"
             ln -s "$DST_CONTAINER" "$SRC"
           fi
@@ -313,25 +307,42 @@
     - name: Ensure shared agent-bus Docker network exists
       shell: docker network inspect agent-bus >/dev/null 2>&1 || docker network create agent-bus
 
-    - name: Ensure /opt/stacks and /opt/dockge directories exist
+    - name: Ensure /opt/dockge directory exists
       file:
-        path: "{{ item }}"
+        path: /opt/dockge
         state: directory
         mode: '0755'
-      loop:
-        - /opt/stacks
-        - /opt/dockge
 
-    - name: Clone Stacks repository to /tmp/stacks-repo
-      git:
-        repo: "{{ stacks_repo_url }}"
-        dest: /tmp/stacks-repo
-        version: "{{ stacks_repo_version }}"
-        force: yes
-        accept_hostkey: yes
-
-    - name: Sync application stacks to /opt/stacks
-      command: rsync -av --delete --exclude='.env' --exclude='*.env' /tmp/stacks-repo/stacks/ /opt/stacks/
+    - name: Ensure /opt/testudines-stacks Git checkout and /opt/stacks symlink exist
+      shell: |
+        set -euo pipefail
+        if [ ! -d /opt/testudines-stacks/.git ]; then
+          GIT_SSH_COMMAND="ssh -o StrictHostKeyChecking=accept-new" git clone --branch "{{ stacks_repo_version }}" "{{ stacks_repo_url }}" /opt/testudines-stacks
+        else
+          GIT_SSH_COMMAND="ssh -o StrictHostKeyChecking=accept-new" git -C /opt/testudines-stacks fetch origin "{{ stacks_repo_version }}" || true
+          if [ -z "$(git -C /opt/testudines-stacks status --porcelain --untracked-files=no)" ]; then
+            git -C /opt/testudines-stacks checkout "{{ stacks_repo_version }}" || true
+            git -C /opt/testudines-stacks merge --ff-only "origin/{{ stacks_repo_version }}" || true
+          fi
+        fi
+        if [ -d /opt/stacks ] && [ ! -L /opt/stacks ]; then
+          for env_file in /opt/stacks/*/.env; do
+            [ -f "$env_file" ] || continue
+            stack_name=$(basename "$(dirname "$env_file")")
+            if [ -d "/opt/testudines-stacks/stacks/$stack_name" ] && [ ! -f "/opt/testudines-stacks/stacks/$stack_name/.env" ]; then
+              cp -a "$env_file" "/opt/testudines-stacks/stacks/$stack_name/.env"
+            fi
+          done
+          rm -rf /opt/stacks
+        fi
+        if [ "$(readlink /opt/stacks 2>/dev/null || true)" != "/opt/testudines-stacks/stacks" ]; then
+          rm -f /opt/stacks
+          ln -s /opt/testudines-stacks/stacks /opt/stacks
+        fi
+        find /opt/testudines-stacks -not -name '.env' -not -name '*.env' -exec chown -h 1000:1000 {} +
+      args:
+        executable: /bin/bash
+      changed_when: false
 
     - name: Inject Nextcloud .env configuration
       copy:
@@ -549,6 +560,8 @@
       find:
         paths: /opt/stacks
         file_type: directory
+        follow: yes
+        excludes: 'anteny'
       register: compose_dirs
 
     - name: Start or update all Docker Compose stacks
