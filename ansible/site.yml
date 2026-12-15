@@ -189,9 +189,6 @@
         - { path: "{{ forgejo_runner_data_dir }}", owner: '1000', group: '1000', mode: '0755' }
         - { path: "{{ study_vault_dir }}", owner: '1000', group: '1000', mode: '0755' }
         - { path: "{{ study_hub_data_dir }}", owner: '1000', group: '1000', mode: '0755' }
-        - { path: "{{ study_hub_data_dir }}/home", owner: '1000', group: '1000', mode: '0755' }
-        - { path: "{{ study_hub_data_dir }}/ssh", owner: '1000', group: '1000', mode: '0700' }
-        - { path: "{{ study_hub_data_dir }}/repos", owner: '1000', group: '1000', mode: '0755' }
         - { path: "{{ study_syncthing_config_dir }}", owner: '1000', group: '1000', mode: '0755' }
         - { path: "{{ study_hub_work_dir }}", owner: '1000', group: '1000', mode: '0755' }
         - { path: "{{ study_hub_work_dir }}/worktrees", owner: '1000', group: '1000', mode: '0755' }
@@ -199,17 +196,51 @@
         - { path: "{{ study_hub_work_dir }}/tmp", owner: '1000', group: '1000', mode: '0755' }
         - { path: "{{ study_hub_work_dir }}/exports", owner: '1000', group: '1000', mode: '0755' }
         - { path: "{{ study_hub_work_dir }}/agy-runtime", owner: '1000', group: '1000', mode: '0755' }
+        - { path: "{{ agy_home_dir }}", owner: '1000', group: '1000', mode: '0755' }
+        - { path: "{{ agy_quota_data_dir }}", owner: '1000', group: '1000', mode: '0755' }
+        - { path: "{{ agy_quota_work_dir }}", owner: '1000', group: '1000', mode: '0755' }
+        - { path: "{{ agy_quota_work_dir }}/agy-runtime", owner: '1000', group: '1000', mode: '0755' }
+        - { path: "{{ gitops_evolver_data_dir }}", owner: '1000', group: '1000', mode: '0755' }
+        - { path: "{{ gitops_evolver_data_dir }}/db", owner: '1000', group: '1000', mode: '0755' }
+        - { path: "{{ gitops_evolver_data_dir }}/ssh", owner: '1000', group: '1000', mode: '0700' }
+        - { path: "{{ gitops_evolver_data_dir }}/repos", owner: '1000', group: '1000', mode: '0755' }
+        - { path: "{{ gitops_evolver_data_dir }}/deployer", owner: '1000', group: '1000', mode: '0755' }
+        - { path: "{{ gitops_evolver_work_dir }}", owner: '1000', group: '1000', mode: '0755' }
+        - { path: "{{ gitops_evolver_work_dir }}/dev-sandboxes", owner: '1000', group: '1000', mode: '0755' }
+        - { path: "{{ gitops_evolver_work_dir }}/tmp", owner: '1000', group: '1000', mode: '0755' }
+        - { path: "{{ gitops_evolver_work_dir }}/agy-runtime", owner: '1000', group: '1000', mode: '0755' }
 
-    - name: Symlink agy runtime directories to data-nosync
+    - name: Non-destructive migration of agy OAuth home and Forgejo SSH keys to shared platform dirs
       shell: |
-        CLI_DIR="{{ study_hub_data_dir }}/home/.gemini/antigravity-cli"
-        RUNTIME_DIR="{{ study_hub_work_dir }}/agy-runtime"
-        install -d -m 0755 -o 1000 -g 1000 "{{ study_hub_data_dir }}/home/.gemini" "$CLI_DIR" "$RUNTIME_DIR"
+        if [ -d "{{ study_hub_data_dir }}/home/.gemini" ] && [ ! -d "{{ agy_home_dir }}/.gemini" ]; then
+          rsync -a "{{ study_hub_data_dir }}/home/.gemini" "{{ agy_home_dir }}/"
+          chown -R 1000:1000 "{{ agy_home_dir }}"
+        fi
+        if [ -d "{{ study_hub_data_dir }}/ssh" ] && [ -z "$(ls -A '{{ gitops_evolver_data_dir }}/ssh' 2>/dev/null)" ]; then
+          rsync -a "{{ study_hub_data_dir }}/ssh/." "{{ gitops_evolver_data_dir }}/ssh/"
+          chown -R 1000:1000 "{{ gitops_evolver_data_dir }}/ssh"
+          chmod 0700 "{{ gitops_evolver_data_dir }}/ssh"
+        fi
+        if [ -d "{{ study_hub_data_dir }}/repos/testudines-stacks/.git" ] && [ ! -d "{{ gitops_evolver_data_dir }}/repos/testudines-stacks/.git" ]; then
+          rsync -a "{{ study_hub_data_dir }}/repos/testudines-stacks" "{{ gitops_evolver_data_dir }}/repos/"
+          chown -R 1000:1000 "{{ gitops_evolver_data_dir }}/repos"
+        fi
+      args:
+        executable: /bin/bash
+      changed_when: false
+
+    - name: Symlink shared agy runtime directories to per-container data-nosync paths
+      shell: |
+        CLI_DIR="{{ agy_home_dir }}/.gemini/antigravity-cli"
+        install -d -m 0755 -o 1000 -g 1000 "{{ agy_home_dir }}/.gemini" "$CLI_DIR"
+        for rt in "{{ study_hub_work_dir }}/agy-runtime" "{{ agy_quota_work_dir }}/agy-runtime" "{{ gitops_evolver_work_dir }}/agy-runtime"; do
+          for sub in brain cache conversations crashes log; do
+            install -d -m 0755 -o 1000 -g 1000 "$rt/$sub"
+          done
+        done
         for sub in brain cache conversations crashes log; do
-          DST_HOST="$RUNTIME_DIR/$sub"
           DST_CONTAINER="/work/agy-runtime/$sub"
           SRC="$CLI_DIR/$sub"
-          install -d -m 0755 -o 1000 -g 1000 "$DST_HOST"
           if [ -L "$SRC" ]; then
             CURRENT=$(readlink "$SRC" || true)
             if [ "$CURRENT" != "$DST_CONTAINER" ]; then
@@ -217,7 +248,7 @@
               ln -s "$DST_CONTAINER" "$SRC"
             fi
           elif [ -d "$SRC" ]; then
-            cp -an "$SRC"/. "$DST_HOST/" 2>/dev/null || true
+            cp -an "$SRC"/. "{{ study_hub_work_dir }}/agy-runtime/$sub/" 2>/dev/null || true
             rm -rf "$SRC"
             ln -s "$DST_CONTAINER" "$SRC"
           else
@@ -278,6 +309,9 @@
 
     - name: Ensure shared forgejo-net Docker network exists
       shell: docker network inspect forgejo-net >/dev/null 2>&1 || docker network create forgejo-net
+
+    - name: Ensure shared agent-bus Docker network exists
+      shell: docker network inspect agent-bus >/dev/null 2>&1 || docker network create agent-bus
 
     - name: Ensure /opt/stacks and /opt/dockge directories exist
       file:
@@ -403,6 +437,32 @@
       register: agent_worker_build
       changed_when: "'writing image' in agent_worker_build.stderr or 'Successfully built' in agent_worker_build.stdout"
 
+    - name: Inject GitOps Evolver .env configuration
+      copy:
+        dest: /opt/stacks/gitops-evolver/.env
+        content: |
+          TAILSCALE_IP={{ tailscale_ip }}
+          DOCKER_GID={{ docker_gid }}
+          AGY_HOME_DIR={{ agy_home_dir }}
+          AGY_QUOTA_DATA_DIR={{ agy_quota_data_dir }}
+          AGY_QUOTA_WORK_DIR={{ agy_quota_work_dir }}
+          GITOPS_EVOLVER_DATA_DIR={{ gitops_evolver_data_dir }}
+          GITOPS_EVOLVER_WORK_DIR={{ gitops_evolver_work_dir }}
+          STUDY_VAULT_DIR={{ study_vault_dir }}
+          EVOLVER_ALLOWED_STACKS={{ gitops_evolver_allowed_stacks }}
+          EVOLVER_DEFAULT_PROVIDER={{ gitops_evolver_default_provider }}
+          DEPLOYER_INTERNAL_TOKEN={{ gitops_deployer_token }}
+          EVOLVER_GEMINI_API_KEY={{ study_hub_gemini_api_key }}
+          EVOLVER_ANTHROPIC_API_KEY={{ study_hub_anthropic_api_key }}
+        mode: '0600'
+
+    - name: Build GitOps Evolver Docker images
+      command: docker compose build
+      args:
+        chdir: /opt/stacks/gitops-evolver
+      register: gitops_evolver_build
+      changed_when: "'writing image' in gitops_evolver_build.stderr or 'Successfully built' in gitops_evolver_build.stdout"
+
     - name: Inject Study Hub .env configuration
       copy:
         dest: /opt/stacks/study-hub/.env
@@ -412,14 +472,20 @@
           STUDY_HUB_DATA_DIR={{ study_hub_data_dir }}
           STUDY_SYNCTHING_CONFIG_DIR={{ study_syncthing_config_dir }}
           STUDY_HUB_WORK_DIR={{ study_hub_work_dir }}
+          AGY_HOME_DIR={{ agy_home_dir }}
           STUDY_HUB_DEFAULT_PROVIDER={{ study_hub_default_provider }}
           STUDY_HUB_DRAIN_WINDOW={{ study_hub_drain_window }}
           STUDY_HUB_GEMINI_API_KEY={{ study_hub_gemini_api_key }}
           STUDY_HUB_ANTHROPIC_API_KEY={{ study_hub_anthropic_api_key }}
+          AGY_QUOTA_URL=http://agy-quota:8090
+          EVOLVER_INTERNAL_URL=http://evolver-web:3050
+          EVOLVER_PUBLIC_URL=http://{{ tailscale_ip }}:3050
         mode: '0600'
 
-    - name: Build Study Hub Docker image
-      command: docker build -t study-hub:latest /opt/stacks/study-hub
+    - name: Build Study Hub Docker images (study-web & study-worker)
+      command: docker compose build
+      args:
+        chdir: /opt/stacks/study-hub
       register: study_hub_build
       changed_when: "'writing image' in study_hub_build.stderr or 'Successfully built' in study_hub_build.stdout"
 

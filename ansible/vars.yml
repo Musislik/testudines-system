@@ -72,6 +72,11 @@ study_hub_drain_window: "22:00-07:00"
 study_hub_gemini_api_key: ""
 study_hub_anthropic_api_key: ""
 
+# GitOps Evolver + Central agy-quota (gitops-evolver)
+gitops_evolver_allowed_stacks: "study-hub"
+gitops_evolver_default_provider: "agy"
+gitops_deployer_token: "YOUR-DEPLOYER-INTERNAL-TOKEN"
+
 # Storage Mount Paths (Mapped outside Git repositories)
 nextcloud_data_dir: "/mnt/data-sync/nextcloud"
 nextcloud_db_dir: "/mnt/data-sync/nextcloud-db"
@@ -87,3 +92,8 @@ study_vault_dir: "/mnt/data-sync/study-vault"
 study_hub_data_dir: "/mnt/data-sync/study-hub"
 study_syncthing_config_dir: "/mnt/data-sync/study-syncthing"
 study_hub_work_dir: "/mnt/data-nosync/study-hub-work"
+agy_home_dir: "/mnt/data-sync/agy-home"
+agy_quota_data_dir: "/mnt/data-sync/agy-quota"
+agy_quota_work_dir: "/mnt/data-nosync/agy-quota-work"
+gitops_evolver_data_dir: "/mnt/data-sync/gitops-evolver"
+gitops_evolver_work_dir: "/mnt/data-nosync/gitops-evolver-work"
