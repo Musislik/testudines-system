@@ -440,6 +440,8 @@
     - name: Inject GitOps Evolver .env configuration
       copy:
         dest: /opt/stacks/gitops-evolver/.env
+        owner: '1000'
+        group: '1000'
         content: |
           TAILSCALE_IP={{ tailscale_ip }}
           DOCKER_GID={{ docker_gid }}
@@ -466,6 +468,8 @@
     - name: Inject Study Hub .env configuration
       copy:
         dest: /opt/stacks/study-hub/.env
+        owner: '1000'
+        group: '1000'
         content: |
           TAILSCALE_IP={{ tailscale_ip }}
           STUDY_VAULT_DIR={{ study_vault_dir }}
