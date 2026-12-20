@@ -196,10 +196,14 @@
         - { path: "{{ study_hub_work_dir }}/tmp", owner: '1000', group: '1000', mode: '0755' }
         - { path: "{{ study_hub_work_dir }}/exports", owner: '1000', group: '1000', mode: '0755' }
         - { path: "{{ study_hub_work_dir }}/agy-runtime", owner: '1000', group: '1000', mode: '0755' }
-        - { path: "{{ agy_home_dir }}", owner: '1000', group: '1000', mode: '0755' }
-        - { path: "{{ agy_quota_data_dir }}", owner: '1000', group: '1000', mode: '0755' }
-        - { path: "{{ agy_quota_work_dir }}", owner: '1000', group: '1000', mode: '0755' }
-        - { path: "{{ agy_quota_work_dir }}/agy-runtime", owner: '1000', group: '1000', mode: '0755' }
+        - { path: "{{ agy_home_dir }}", owner: '1000', group: '1000', mode: '0700' }
+        - { path: "{{ agy_quota_data_dir }}", owner: '1000', group: '1000', mode: '0750' }
+        - { path: "{{ agy_quota_work_dir }}", owner: '1000', group: '1000', mode: '0750' }
+        - { path: "{{ agy_quota_work_dir }}/agy-runtime", owner: '1000', group: '1000', mode: '0750' }
+        - { path: "{{ evolver_agy_home_dir }}", owner: '1000', group: '1000', mode: '0700' }
+        - { path: "{{ evolver_agy_quota_data_dir }}", owner: '1000', group: '1000', mode: '0750' }
+        - { path: "{{ evolver_agy_quota_work_dir }}", owner: '1000', group: '1000', mode: '0750' }
+        - { path: "{{ evolver_agy_quota_work_dir }}/agy-runtime", owner: '1000', group: '1000', mode: '0750' }
         - { path: "{{ gitops_evolver_data_dir }}", owner: '1000', group: '1000', mode: '0755' }
         - { path: "{{ gitops_evolver_data_dir }}/db", owner: '1000', group: '1000', mode: '0755' }
         - { path: "{{ gitops_evolver_data_dir }}/ssh", owner: '1000', group: '1000', mode: '0700' }
@@ -210,9 +214,9 @@
         - { path: "{{ gitops_evolver_work_dir }}/tmp", owner: '1000', group: '1000', mode: '0755' }
         - { path: "{{ gitops_evolver_work_dir }}/agy-runtime", owner: '1000', group: '1000', mode: '0755' }
 
-    - name: Non-destructive migration of agy OAuth home and Forgejo SSH keys to shared platform dirs
+    - name: Non-destructive migration of agy OAuth home and Forgejo SSH keys to platform dirs
       shell: |
-        if [ -d "{{ study_hub_data_dir }}/home/.gemini" ] && [ ! -d "{{ agy_home_dir }}/.gemini" ]; then
+        if [ "{{ study_hub_data_dir }}/home" != "{{ agy_home_dir }}" ] && [ -d "{{ study_hub_data_dir }}/home/.gemini" ] && [ ! -d "{{ agy_home_dir }}/.gemini" ]; then
           rsync -a "{{ study_hub_data_dir }}/home/.gemini" "{{ agy_home_dir }}/"
           chown -R 1000:1000 "{{ agy_home_dir }}"
         fi
@@ -229,27 +233,31 @@
         executable: /bin/bash
       changed_when: false
 
-    - name: Symlink shared agy runtime directories to per-container data-nosync paths
+    - name: Symlink isolated agy runtime directories to per-container data-nosync paths
       shell: |
-        CLI_DIR="{{ agy_home_dir }}/.gemini/antigravity-cli"
-        install -d -m 0755 -o 1000 -g 1000 "{{ agy_home_dir }}/.gemini" "$CLI_DIR"
-        for rt in "{{ study_hub_work_dir }}/agy-runtime" "{{ agy_quota_work_dir }}/agy-runtime" "{{ gitops_evolver_work_dir }}/agy-runtime"; do
+        for rt in "{{ study_hub_work_dir }}/agy-runtime" "{{ agy_quota_work_dir }}/agy-runtime" "{{ gitops_evolver_work_dir }}/agy-runtime" "{{ evolver_agy_quota_work_dir }}/agy-runtime"; do
           for sub in brain cache conversations crashes log; do
             install -d -m 0755 -o 1000 -g 1000 "$rt/$sub"
           done
         done
-        for sub in brain cache conversations crashes log; do
-          DST_CONTAINER="/work/agy-runtime/$sub"
-          SRC="$CLI_DIR/$sub"
-          if [ -d "$SRC" ] && [ ! -L "$SRC" ]; then
-            cp -an "$SRC"/. "{{ study_hub_work_dir }}/agy-runtime/$sub/" 2>/dev/null || true
-            rm -rf "$SRC"
-          fi
-          if [ "$(readlink "$SRC" 2>/dev/null || true)" != "$DST_CONTAINER" ]; then
-            rm -f "$SRC"
-            ln -s "$DST_CONTAINER" "$SRC"
-          fi
-          chown -h 1000:1000 "$SRC"
+        for pair in "{{ agy_home_dir }}:{{ study_hub_work_dir }}/agy-runtime" "{{ evolver_agy_home_dir }}:{{ gitops_evolver_work_dir }}/agy-runtime"; do
+          HDIR="${pair%%:*}"
+          SEED_RT="${pair#*:}"
+          CLI_DIR="$HDIR/.gemini/antigravity-cli"
+          install -d -m 0755 -o 1000 -g 1000 "$HDIR/.gemini" "$CLI_DIR"
+          for sub in brain cache conversations crashes log; do
+            DST_CONTAINER="/work/agy-runtime/$sub"
+            SRC="$CLI_DIR/$sub"
+            if [ -d "$SRC" ] && [ ! -L "$SRC" ]; then
+              cp -an "$SRC"/. "$SEED_RT/$sub/" 2>/dev/null || true
+              rm -rf "$SRC"
+            fi
+            if [ "$(readlink "$SRC" 2>/dev/null || true)" != "$DST_CONTAINER" ]; then
+              rm -f "$SRC"
+              ln -s "$DST_CONTAINER" "$SRC"
+            fi
+            chown -h 1000:1000 "$SRC"
+          done
         done
       args:
         executable: /bin/bash
@@ -459,6 +467,10 @@
           AGY_HOME_DIR={{ agy_home_dir }}
           AGY_QUOTA_DATA_DIR={{ agy_quota_data_dir }}
           AGY_QUOTA_WORK_DIR={{ agy_quota_work_dir }}
+          EVOLVER_AGY_HOME_DIR={{ evolver_agy_home_dir }}
+          EVOLVER_AGY_QUOTA_DATA_DIR={{ evolver_agy_quota_data_dir }}
+          EVOLVER_AGY_QUOTA_WORK_DIR={{ evolver_agy_quota_work_dir }}
+          EVOLVER_AGY_QUOTA_URL=http://agy-quota-evolver:8090
           GITOPS_EVOLVER_DATA_DIR={{ gitops_evolver_data_dir }}
           GITOPS_EVOLVER_WORK_DIR={{ gitops_evolver_work_dir }}
           STUDY_VAULT_DIR={{ study_vault_dir }}
